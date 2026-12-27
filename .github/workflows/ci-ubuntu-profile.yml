@@ -1,0 +1,97 @@
+name: Ubuntu CI profile
+
+on:
+  push:
+    branches: [ci-ubuntu-profile]
+
+permissions:
+  contents: read
+
+env:
+  PROJINIT_SOURCE: git+https://github.com/qazcdesnu/ProjInit@v0.12.0
+  PROFILE_BASE: 4536c427160d64f57c6a426866aa0bdc12191ace
+
+jobs:
+  profile:
+    name: Ubuntu ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [baseline, one-thread]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: da9430f4d09a5c860d22f7b58fad45818afeb9dd
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Runner and project setup
+        run: |
+          git config core.hooksPath .githooks
+          git rev-parse HEAD
+          nproc
+          lscpu | grep -E 'Model name|Thread\(s\) per core' || true
+          uv --version
+          node --version
+          npm --version
+      - name: ProjInit tool preparation
+        run: /usr/bin/time -p uvx --from "$PROJINIT_SOURCE" projinit --help
+      - name: Seven ProjInit static checks
+        run: |
+          /usr/bin/time -p uvx --from "$PROJINIT_SOURCE" python - <<'PY'
+          import os
+          from dataclasses import replace
+          from pathlib import Path
+          from time import perf_counter
+
+          from projinit import run_checks
+          from projinit.config import load_project
+
+          os.environ[run_checks.BASE_ENV] = os.environ["PROFILE_BASE"]
+          project = load_project(Path.cwd())
+          original_checker = run_checks._run_checker
+
+          def timed_checker(name, *args):
+              started = perf_counter()
+              result = original_checker(name, *args)
+              print(f"PROJINIT_CHECK {name} {perf_counter() - started:.3f}s exit={result.returncode}", flush=True)
+              return result
+
+          run_checks._run_checker = timed_checker
+          results = run_checks.run_all(replace(project, config=replace(project.config, check_commands=())))
+          if any(result.returncode != 0 for result in results):
+              print(run_checks.summarize(results))
+              raise SystemExit(1)
+          PY
+      - name: PR metadata checks on the pinned snapshot
+        run: |
+          /usr/bin/time -p uvx --from "$PROJINIT_SOURCE" projinit commits --subject 'M7: 설치 앱의 긴급 정지 안내 문구 정리' --branch m7-stop-status-copy
+          printf '%s\n' '[{"number":3,"headRefName":"m3-accounts-safety","headRefOid":"4536c427160d64f57c6a426866aa0bdc12191ace"}]' > "$RUNNER_TEMP/profile-open-prs.json"
+          /usr/bin/time -p uvx --from "$PROJINIT_SOURCE" projinit pr-order --pr 15 --open-prs "$RUNNER_TEMP/profile-open-prs.json"
+      - name: Python dependencies and native build
+        run: /usr/bin/time -p uv sync
+      - name: Full Python test suite
+        run: |
+          if [[ "$PROFILE" == one-thread ]]; then
+            export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+          fi
+          /usr/bin/time -p uv run --no-sync pytest -n auto --maxprocesses 8 --dist worksteal -q --durations=12
+      - name: Node dependencies
+        run: |
+          if [[ "$PROFILE" == one-thread ]]; then
+            /usr/bin/time -p npm ci --no-audit --no-fund
+          else
+            /usr/bin/time -p npm install --no-audit --no-fund
+          fi
+      - name: Full desktop test suite
+        run: /usr/bin/time -p npm test
+      - name: Desktop type check
+        run: /usr/bin/time -p npm run typecheck
+      - name: Python dependencies with warm uv cache and fresh environment
+        if: matrix.profile == 'baseline'
+        run: |
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/robo-warm-venv" /usr/bin/time -p uv sync
