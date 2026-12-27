@@ -13,7 +13,7 @@ env:
 
 jobs:
   profile:
-    if: ${{ !contains(github.event.head_commit.message, '[cache-only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[cache-only]') && !contains(github.event.head_commit.message, '[retry-probe]') }}
     name: Ubuntu ${{ matrix.profile }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -117,3 +117,62 @@ jobs:
           printf 'cache-hit=%s\n' "$RESTORED_CACHE"
           /usr/bin/time -p uv sync
           uv run --no-sync python -c 'import roboframework_native; print("Rust extension import succeeded")'
+
+  retry-probe:
+    if: ${{ contains(github.event.head_commit.message, '[retry-probe]') }}
+    name: Ubuntu LLM wait timing
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: da9430f4d09a5c860d22f7b58fad45818afeb9dd
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          save-cache: false
+      - name: Prepare the same project environment
+        run: uv sync
+      - name: Time the existing retry test with real and virtual time
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/profile_llm_wait.py" <<'PY'
+          import sys
+          from pathlib import Path
+          from unittest.mock import patch
+
+          import pytest
+
+          sys.path.insert(0, str(Path.cwd()))
+          from roboframework.llm import check
+          from tests.unit.roboframework.llm.test_free_retry import Ticker
+
+          mode = sys.argv[1]
+          original_factory = check.create_llm
+          waits = []
+
+          def observed_factory(*args, **kwargs):
+              client = original_factory(*args, **kwargs)
+              ticker = Ticker()
+              sleep = client._sleep if mode == "real" else ticker.sleep
+
+              def observed_sleep(seconds):
+                  waits.append(seconds)
+                  sleep(seconds)
+
+              client._sleep = observed_sleep
+              client._jitter = lambda: 0.5
+              if mode == "virtual":
+                  client._monotonic = ticker.monotonic
+              return client
+
+          with patch.object(check, "create_llm", observed_factory):
+              result = pytest.main([
+                  "-q", "--durations=1",
+                  "tests/unit/roboframework/llm/test_free_retry.py::test_connection_test_uses_512_tokens_and_can_stay_on_one_model",
+              ])
+          print(f"RETRY_WAITS {mode} {waits} total={sum(waits):.2f}s")
+          raise SystemExit(result)
+          PY
+          /usr/bin/time -p uv run --no-sync python "$RUNNER_TEMP/profile_llm_wait.py" real
+          /usr/bin/time -p uv run --no-sync python "$RUNNER_TEMP/profile_llm_wait.py" virtual
