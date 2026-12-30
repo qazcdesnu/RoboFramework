@@ -611,7 +611,8 @@ describe("진짜 Electron", () => {
     const balances = await page.eval<string>("document.querySelector('[data-test=market-balances]').textContent");
     expect(balances).toContain("6,998,950원");
     expect(balances).toContain("1,500.25 USD");
-    expect(await page.eval<string>("document.querySelector('[data-test=holdings-as-of]').textContent")).toBe("조회 시각 12월 28일 09:05");
+    expect(await page.eval<string>("document.querySelector('[data-test=holdings-as-of]').textContent")).toBe("국내 조회 시각 12월 28일 09:05");
+    expect(await page.eval<string>("document.querySelector('[data-test=us-holdings-as-of]').textContent")).toBe("미국 조회 시각 12월 28일 13:00");
     expect(await page.eval<boolean>("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
     expect(await page.eval<boolean>(`(() => {
       const region = document.querySelector('[data-test=market-holdings]').parentElement;

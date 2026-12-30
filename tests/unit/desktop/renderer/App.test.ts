@@ -511,7 +511,8 @@ describe("App", () => {
     expect(positions).toContainEqual(["미국", "애플", "AAPL", "NASDAQ", "5.5", "USD", "1,234.75 USD", "1,667,221.18원"]);
     expect(positions).toContainEqual(["미국", "코카콜라", "KO", "NYSE", "2", "USD", "128.40 USD", "173,372.1원"]);
     expect(wrapper.get("[data-test=usd-krw-rate]").text()).toBe("환율 1 USD = 1,350.25원");
-    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("조회 시각 12월 28일 09:05");
+    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("국내 조회 시각 12월 28일 09:05");
+    expect(wrapper.get("[data-test=us-holdings-as-of]").text()).toBe("미국 조회 시각 12월 28일 13:00");
     expect(wrapper.get("[data-test=equity] h2").text()).toBe("국내 총액");
     expect(wrapper.get("[data-test=equity]").text()).toContain("9,899,550원");
     expect(balances.find("button").exists() || holdings.find("button").exists()).toBe(false);
@@ -550,6 +551,36 @@ describe("App", () => {
     await wrapper.get("[data-test=refresh]").trigger("click");
     await flushPromises();
     expect(usdCash()).toBe("0.00 USD");
+  });
+
+  it("미국 보유 0건과 조회 실패는 따로 표시하고 국내 보유와 조회 시각은 유지한다", async () => {
+    const empty = sampleDashboard(null, true);
+    const snapshot = empty.account.market_snapshot!;
+    snapshot.positions = snapshot.positions.filter((row) => row.market === "KR");
+    snapshot.usd_krw_rate = null;
+    const usd = snapshot.balances.find((row) => row.currency === "USD")!;
+    usd.cash = null;
+    usd.holdings_value = "0";
+    const broken = structuredClone(empty);
+    const failed = broken.account.market_snapshot!;
+    failed.us_status = "broken";
+    failed.us_as_of = null;
+    failed.balances.find((row) => row.currency === "USD")!.holdings_value = null;
+    const wrapper = await mounted(bridgeOf([result({ data: empty }), result({ data: broken })]));
+    const usdAmounts = () => wrapper.findAll("[data-test=market-balances] tbody tr:nth-child(2) td").map((cell) => cell.text());
+
+    expect(wrapper.get("[data-test=us-holdings-as-of]").text()).toBe("미국 조회 시각 12월 28일 13:00");
+    expect(wrapper.get("[data-test=us-holdings-empty]").text()).toBe("미국 보유 종목 없음");
+    expect(usdAmounts()).toEqual(["조회 불가", "0.00 USD", "조회 불가"]);
+
+    await wrapper.get("[data-test=refresh]").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-test=us-holdings-unavailable]").text()).toBe("미국 보유 종목 조회 불가");
+    expect(wrapper.find("[data-test=us-holdings-empty], [data-test=us-holdings-as-of]").exists()).toBe(false);
+    expect(usdAmounts()).toEqual(["조회 불가", "조회 불가", "조회 불가"]);
+    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("국내 조회 시각 12월 28일 09:05");
+    expect(wrapper.get("[data-test=market-holdings]").text()).toContain("삼성전자");
+    expect(wrapper.get("[data-test=market-balances] tbody tr:first-child").text()).toContain("6,998,950원");
   });
 
   it("보유 0건을 조회 실패와 구분하고 실패 뒤에는 이전 종목과 금액을 표시하지 않는다", async () => {

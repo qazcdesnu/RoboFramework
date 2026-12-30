@@ -78,6 +78,7 @@ describe("모의와 실전 계좌", () => {
     let daily!: (result: Response) => void;
     const paper = sampleDashboard(null, true).account;
     const live = sampleDashboard(null, true).account;
+    live.market_snapshot!.us_as_of = now;
     live.market_snapshot!.positions.find((row) => row.symbol === "AAPL")!.symbol = "MSFT";
     live.market_snapshot!.balances.find((row) => row.currency === "USD")!.cash = "7500";
     const { wrapper } = await mounted((path) => {
@@ -105,7 +106,8 @@ describe("모의와 실전 계좌", () => {
     const balances = wrapper.get("[data-test=market-balances]").text();
     expect(balances).toContain("1,500.25 USD");
     expect(balances).not.toContain("7,500.00 USD");
-    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("조회 시각 12월 28일 09:05");
+    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("국내 조회 시각 12월 28일 09:05");
+    expect(wrapper.get("[data-test=us-holdings-as-of]").text()).toBe("미국 조회 시각 12월 28일 13:00");
     expect(wrapper.find("[data-test=live-today]").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("98,765,432");
     wrapper.unmount();

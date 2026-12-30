@@ -35,6 +35,8 @@ export type AccountCurrency = "KRW" | "USD";
 
 // @doc: knowledge/semantic/design/Desktop.md#91-국내미국-보유와-잔고-예시
 export interface MarketSnapshot {
+  us_status?: "ok" | "broken";
+  us_as_of?: string | null;
   usd_krw_rate: string | null;
   balances: Array<{ currency: AccountCurrency; cash: string | null; holdings_value: string | null }>;
   positions: Array<{

@@ -43,6 +43,7 @@ import { sampleModels } from "./sampleModels.js";
 import { sampleCandidates } from "./sampleCandidates.js";
 
 const AS_OF = "2026-12-28T00:05:12+00:00";
+const US_HOLDINGS_AS_OF = "2026-12-28T04:00:02+00:00";
 
 // 예시의 종목 이름. 엔진이 name을 주기 전의 모양도 보이려고 하나(069500)는 이름을 비운다.
 const NAMES: Record<string, string> = {
@@ -106,6 +107,8 @@ function sampleMarketSnapshot(domestic: AccountResponse): MarketSnapshot {
     value: row.value,
   }));
   return {
+    us_status: "ok",
+    us_as_of: US_HOLDINGS_AS_OF,
     usd_krw_rate: "1350.25",
     balances: [
       { currency: "KRW", cash: domestic.cash, holdings_value: domestic.holdings_value },
@@ -413,6 +416,8 @@ export function createSampleSource(
         data.account = {
           ...current, equity: current.cash, holdings_value: "0", positions: [],
           market_snapshot: {
+            us_status: "ok",
+            us_as_of: US_HOLDINGS_AS_OF,
             usd_krw_rate: "1350.25",
             positions: [],
             balances: [
