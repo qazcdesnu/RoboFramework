@@ -594,6 +594,27 @@ describe("진짜 Electron", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("혼합 보유 예시를 열고 좁은 창에서 표 안의 환산액을 읽는다", async () => {
+    const dir = tempDir();
+    const env = { ...baseEnv(dir), ROBOFRAMEWORK_DESKTOP_SAMPLE_ACCOUNTS: "mixed-holdings" };
+    const { page } = await launchApp(dir, env, ["--sample"], null);
+    if (page === null) throw new Error("페이지가 없다");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 420, height: 740, deviceScaleFactor: 1, mobile: false });
+    await until(() => page.eval<boolean>("!!document.querySelector('[data-test=market-holdings]')"), 5000, "혼합 보유 예시");
+    const table = await page.eval<string>("document.querySelector('[data-test=market-holdings]').textContent");
+    expect(table).toContain("005930");
+    expect(table).toContain("AAPL");
+    expect(table).toContain("1,234.75 USD");
+    expect(table).toContain("1,667,221.18원");
+    expect(await page.eval<boolean>("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    expect(await page.eval<boolean>(`(() => {
+      const region = document.querySelector('[data-test=market-holdings]').parentElement;
+      region.focus();
+      return document.activeElement === region && region.scrollWidth > region.clientWidth;
+    })()`)).toBe(true);
+    expect(page.errors).toEqual([]);
+  });
+
   it("임시 폴더의 진짜 엔진을 시작하고, 외부 정지와 해제 및 엔진 복구를 화면에 보이며, 카드를 결정한다", async () => {
     const dir = tempDir();
     const port = await freePort();

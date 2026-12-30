@@ -1095,3 +1095,10 @@ Ubuntu 24.04 LTS는 AppArmor로 권한 없는 사용자 이름공간 생성과 �
 - 기존 엔진 404, 늦은 계좌 응답과 다른 계좌의 응답, 일부만 성공한 정지·끄기, 모름과 자료 없음, 이미 꺼진 모의에서 전체 끄기를 가짜 응답으로 시험한다. 예시 실행에서는 `ROBOFRAMEWORK_DESKTOP_SAMPLE_ACCOUNTS=1` 또는 브라우저의 `?sample=1&accounts=1`로 두 계좌 화면을 연다.
 
 [계좌 계약](../../../src/desktop/main/accounts.ts)은 [계좌 이름](../../../src/desktop/main/accounts.ts#TradingAccount)과 [이름 검사](../../../src/desktop/main/accounts.ts#isTradingAccount), [계좌 설정](../../../src/desktop/main/accounts.ts#AccountEntry), [목록 결과](../../../src/desktop/main/accounts.ts#AccountsResult), [실전의 오늘](../../../src/desktop/main/accounts.ts#LiveToday)을 정한다. [계좌별 결과](../../../src/desktop/main/accounts.ts#AccountOutcomes)는 [정지 결과](../../../src/desktop/main/accounts.ts#AccountStopOutcome), [자동 투자 결과](../../../src/desktop/main/accounts.ts#AccountAutoOutcome), [파일 공유 상태](../../../src/desktop/main/accounts.ts#FileReach)를 담는 [계좌별 폴더 확인](../../../src/desktop/main/accounts.ts#AccountReachReport)에 쓰인다. [두 계좌의 동작 시험](../../../tests/unit/desktop/renderer/TradingAccounts.test.ts)은 가짜 HTTP 응답을 앱까지 전달한다.
+
+### 9.1 국내·미국 보유와 잔고 예시
+
+- 계좌의 가짜 응답에 선택 항목 `market_snapshot`([MarketSnapshot](../../../src/desktop/main/contract.ts#MarketSnapshot))을 더한다. `balances`는 통화별 현금과 보유 평가액, `positions`는 시장(`KR`, `US`), 이름, 티커, 거래소, 수량, 통화(`KRW`, `USD`), 해당 통화의 평가액을 담는다. `usd_krw_rate`는 1달러의 원화 값이다. 금액과 환율은 십진 문자열이며 미확인 값은 `null`이다.
+- 이 항목을 받으면 잔고는 원화와 달러를 나누고, 보유 종목에는 시장과 거래소를 각각 표시한다. 달러 평가액과 주어진 환율을 곱한 원화 환산액은 다른 칸에 둔다. 환율이나 평가액을 읽을 수 없으면 해당 칸에 ‘조회 불가’를 표시한다. 0은 읽은 금액으로 표시한다. 환산은 표시용이며 서로 다른 통화의 값을 합치지 않는다.
+- 기존 응답의 계좌 총액·현금·손익·이력과 목표 비중은 국내 자료로 유지한다. 혼합 화면에서는 이 지표에 국내를 표시한다. `market_snapshot`이 없는 기존 국내 계좌는 앞의 보유 표와 지표를 그대로 쓴다.
+- `ROBOFRAMEWORK_DESKTOP_SAMPLE_ACCOUNTS=mixed-holdings npm run start:sample`로 국내·미국 혼합 보유를 연다. 이 장면의 시장별 자료는 조회 예시용이며 주문과 환전 조작을 추가하지 않는다. [화면 단위 시험](../../../tests/unit/desktop/renderer/App.test.ts)은 국내 표시 회귀, 혼합 보유, 환율·평가액 미확인을 확인한다. [Electron 예시 시험](../../../tests/unit/desktop/e2e/app.e2e.ts)은 좁은 창에서 혼합 보유 표를 확인한다.

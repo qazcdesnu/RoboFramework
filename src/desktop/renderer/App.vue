@@ -27,6 +27,7 @@ import EngineBanner from "./EngineBanner.vue";
 import { provideEngineConnection } from "./engineConnection";
 import FillComparePanel from "./FillComparePanel.vue";
 import InstalledPanel from "./InstalledPanel.vue";
+import MarketHoldingsPanel from "./MarketHoldingsPanel.vue";
 import SetupPanel from "./SetupPanel.vue";
 import { STOP_CHECKING, stopReachLine } from "./setup";
 import KeysPanel from "./KeysPanel.vue";
@@ -390,6 +391,7 @@ async function recheckAfterStop(): Promise<void> {
 
 const data = computed(() => state.value.data);
 const account = computed(() => data.value?.account ?? null);
+const marketSnapshot = computed(() => account.value?.status === "ok" ? account.value.market_snapshot ?? null : null);
 const banner = computed(() => modeBanner(scoped.value ?? account.value?.mode ?? null));
 const change = computed(() => todayChange(account.value, data.value?.history ?? null, props.now()));
 const cash = computed(() => cashWeight(account.value));
@@ -803,7 +805,7 @@ onUnmounted(() => {
     <template v-if="data">
       <section class="cards">
         <article class="card" data-test="equity">
-          <h2>총액</h2>
+          <h2>{{ marketSnapshot ? "국내 총액" : "총액" }}</h2>
           <template v-if="account?.status === 'ok'">
             <p class="big">{{ scoped === 'live' && account.equity == null ? "총액 모름" : formatWon(account.equity) }}</p>
             <p class="small">계좌 조회 {{ formatKst(account.as_of) }} · 가격 {{ account.prices_as_of ?? "—" }}</p>
@@ -814,7 +816,7 @@ onUnmounted(() => {
           </p>
         </article>
         <article class="card" data-test="change">
-          <h2 data-test="change-title">{{ changeTitle(change) }}</h2>
+          <h2 data-test="change-title">{{ marketSnapshot ? "국내 " : "" }}{{ changeTitle(change) }}</h2>
           <template v-if="change">
             <p class="big" :class="Number(change.amount) < 0 ? 'down' : 'up'">{{ formatWon(change.amount, true) }}</p>
             <p class="small">{{ formatPercent(change.rate, 2, true) }} · {{ change.since }} 대비<span v-if="change.transfers !== 0"> · 입출금 {{ formatWon(String(change.transfers), true) }} 뺌</span></p>
@@ -822,7 +824,7 @@ onUnmounted(() => {
           <p v-else class="muted">견줄 날이 없다</p>
         </article>
         <article class="card" data-test="cash">
-          <h2>현금 비중</h2>
+          <h2>{{ marketSnapshot ? "국내 현금 비중" : "현금 비중" }}</h2>
           <p class="big">{{ scoped === 'live' && cash === null ? "모름" : formatPercent(cash, 1) }}</p>
           <p class="small">현금 {{ scoped === 'live' && account?.cash == null ? "모름" : formatWon(account?.cash ?? null) }}</p>
         </article>
@@ -867,7 +869,7 @@ onUnmounted(() => {
     <template v-if="page === 'account'">
     <template v-if="data">
       <section class="panel" data-test="chart">
-        <h2>총액 그래프 <span class="small">{{ formatKst(data.history.as_of) }}</span></h2>
+        <h2>{{ marketSnapshot ? "국내 총액 그래프" : "총액 그래프" }} <span class="small">{{ formatKst(data.history.as_of) }}</span></h2>
         <svg v-if="chart" viewBox="0 0 760 200" class="chart" role="img" aria-label="날마다의 총액" @mouseleave="hovered = null">
           <g v-for="tick in chart.yTicks" :key="tick.label">
             <line :x1="chart.left" x2="752" :y1="tick.y" :y2="tick.y" class="chart__grid" />
@@ -900,8 +902,9 @@ onUnmounted(() => {
         </p>
       </section>
 
-      <div class="columns">
-        <section class="panel" data-test="positions">
+      <div class="columns" :class="{ 'columns--single': marketSnapshot !== null }">
+        <MarketHoldingsPanel v-if="marketSnapshot" :snapshot="marketSnapshot" :as-of="account?.as_of ?? null" />
+        <section v-else class="panel" data-test="positions">
           <h2>보유 종목 <span class="small">{{ formatKst(account?.as_of ?? null) }}</span></h2>
           <table v-if="positions.length">
             <thead>
@@ -925,7 +928,7 @@ onUnmounted(() => {
         </section>
 
         <section class="panel" data-test="gaps">
-          <h2>목표와 실제 비중 <span class="small" data-test="targets-label">{{ targetsLabel(data.targets) }}</span></h2>
+          <h2>{{ marketSnapshot ? "국내 목표와 실제 비중" : "목표와 실제 비중" }} <span class="small" data-test="targets-label">{{ targetsLabel(data.targets) }}</span></h2>
           <table v-if="data.targets.status === 'ok'">
             <thead><tr><th>종목</th><th class="num">목표</th><th class="num">실제</th><th class="num">차이</th></tr></thead>
             <tbody>
@@ -1178,6 +1181,9 @@ h2 {
   display: grid;
   grid-template-columns: 3fr 2fr;
   gap: 12px;
+}
+.columns--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 800px) {
   .columns {

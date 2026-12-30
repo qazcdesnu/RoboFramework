@@ -491,6 +491,54 @@ describe("App", () => {
     expect(wrapper.get("[data-test=targets-label]").text()).toBe("2026-12-28 목표 · 예측 모델 33번 · 강화학습 운용 3번");
     expect(wrapper.get("[data-test=orders]").text()).toContain("주문 한 번의 한도를 넘음");
     expect(wrapper.get("[data-test=usage]").text()).toBe("오늘 주문 2,181,000원 / 하루 한도 10,000,000원 (21.8%)");
+    expect(positions.text()).toContain("710,000원");
+    expect(wrapper.get("[data-test=cash] h2").text()).toBe("현금 비중");
+    expect(wrapper.find("[data-test=market-balances]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=market-holdings]").exists()).toBe(false);
+  });
+
+  it("혼합 보유에서 시장·거래소와 통화를 구분하고 달러 평가액을 별도로 환산한다", async () => {
+    const wrapper = await mounted(bridgeOf([result({ data: sampleDashboard(null, true) })]));
+    const balances = wrapper.get("[data-test=market-balances]");
+    const holdings = wrapper.get("[data-test=market-holdings]");
+    expect(balances.get("tbody tr:first-child").text()).toContain("6,998,950원");
+    expect(balances.get("tbody tr:nth-child(2)").findAll("th, td").map((cell) => cell.text())).toEqual([
+      "USD", "1,500.25 USD", "1,363.15 USD", "1,840,593.28원",
+    ]);
+    const positions = holdings.findAll("tbody tr").map((row) => row.findAll("th, td").map((cell) => cell.text()));
+    expect(positions).toContainEqual(["국내", "삼성전자", "005930", "KRX", "10", "KRW", "710,000원", "—"]);
+    expect(positions).toContainEqual(["미국", "애플", "AAPL", "NASDAQ", "5.5", "USD", "1,234.75 USD", "1,667,221.18원"]);
+    expect(positions).toContainEqual(["미국", "코카콜라", "KO", "NYSE", "2", "USD", "128.40 USD", "173,372.1원"]);
+    expect(wrapper.get("[data-test=usd-krw-rate]").text()).toBe("환율 1 USD = 1,350.25원");
+    expect(wrapper.get("[data-test=equity] h2").text()).toBe("국내 총액");
+    expect(wrapper.get("[data-test=equity]").text()).toContain("9,899,550원");
+    expect(balances.find("button").exists() || holdings.find("button").exists()).toBe(false);
+  });
+
+  it("환율을 못 읽어도 달러 평가액을 보여 주고 원화 환산액만 조회 불가로 표시한다", async () => {
+    const data = sampleDashboard(null, true);
+    data.account.market_snapshot!.usd_krw_rate = null;
+    const wrapper = await mounted(bridgeOf([result({ data })]));
+    const holdings = wrapper.get("[data-test=market-holdings]");
+    expect(wrapper.get("[data-test=usd-krw-rate]").text()).toBe("환율 조회 불가");
+    const apple = holdings.findAll("tbody tr").find((row) => row.get("th").text() === "AAPL")!;
+    expect(apple.findAll("td").slice(-2).map((cell) => cell.text())).toEqual(["1,234.75 USD", "조회 불가"]);
+    const usd = wrapper.get("[data-test=market-balances] tbody tr:nth-child(2)");
+    expect(usd.findAll("td").slice(-2).map((cell) => cell.text())).toEqual(["1,363.15 USD", "조회 불가"]);
+  });
+
+  it("평가액 누락을 조회 불가로 표시하고 확인된 0은 그대로 보인다", async () => {
+    const data = sampleDashboard(null, true);
+    const snapshot = data.account.market_snapshot!;
+    snapshot.positions.find((row) => row.symbol === "AAPL")!.value = null;
+    snapshot.positions.find((row) => row.symbol === "KO")!.value = "0";
+    snapshot.balances.find((row) => row.currency === "USD")!.holdings_value = null;
+    const wrapper = await mounted(bridgeOf([result({ data })]));
+    const values = wrapper.findAll("[data-test=market-holdings] tbody tr").slice(-2)
+      .map((row) => row.findAll("td").slice(-2).map((cell) => cell.text()));
+    expect(values).toEqual([["조회 불가", "조회 불가"], ["0.00 USD", "0원"]]);
+    const usd = wrapper.get("[data-test=market-balances] tbody tr:nth-child(2)");
+    expect(usd.findAll("td").map((cell) => cell.text())).toEqual(["1,500.25 USD", "조회 불가", "조회 불가"]);
   });
 
   it("긴급 정지 단추는 맨 위 띠에 있다", async () => {

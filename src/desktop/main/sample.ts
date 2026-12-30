@@ -19,6 +19,7 @@ import type {
   ModelCandidatesSource,
   LauncherSource,
   AccountResponse,
+  MarketSnapshot,
   DashboardData,
   DashboardResult,
   DashboardSource,
@@ -91,6 +92,30 @@ function account(): AccountResponse {
     // 12월 25일은 휴장, 26·27일은 주말이라 마지막 거래일은 24일이다.
     prices_as_of: "2026-12-24",
     positions,
+  };
+}
+
+function sampleMarketSnapshot(domestic: AccountResponse): MarketSnapshot {
+  const positions: MarketSnapshot["positions"] = domestic.positions.map((row) => ({
+    market: "KR",
+    exchange: "KRX",
+    currency: "KRW",
+    symbol: row.symbol,
+    name: row.name ?? null,
+    quantity: row.quantity,
+    value: row.value,
+  }));
+  return {
+    usd_krw_rate: "1350.25",
+    balances: [
+      { currency: "KRW", cash: domestic.cash, holdings_value: domestic.holdings_value },
+      { currency: "USD", cash: "1500.25", holdings_value: "1363.15" },
+    ],
+    positions: [
+      ...positions,
+      { market: "US", exchange: "NASDAQ", currency: "USD", name: "애플", symbol: "AAPL", quantity: "5.5", value: "1234.75" },
+      { market: "US", exchange: "NYSE", currency: "USD", name: "코카콜라", symbol: "KO", quantity: "2", value: "128.40" },
+    ],
   };
 }
 
@@ -273,8 +298,9 @@ function safety(halt: { halted_at: string; reason: string } | null): SafetyRespo
 }
 
 // @doc: knowledge/semantic/design/Desktop.md#44-예시-자료
-export function sampleDashboard(halt: { halted_at: string; reason: string } | null = null): DashboardData {
+export function sampleDashboard(halt: { halted_at: string; reason: string } | null = null, mixedHoldings = false): DashboardData {
   const current = account();
+  if (mixedHoldings) current.market_snapshot = sampleMarketSnapshot(current);
   return {
     account: current,
     targets: targets(),
@@ -317,7 +343,8 @@ export function createSampleSource(
     },
   );
   const keys = sampleKeys(now, keyScene);
-  const dual = accountScene !== null;
+  const mixedHoldings = accountScene === "mixed-holdings";
+  const dual = accountScene !== null && !mixedHoldings;
   const liveSetup = accountScene === "not-given" ? "not_given" : accountScene === "partial" ? "partial" : "ready";
   let liveHalt: { halted_at: string; reason: string } | null = null;
   let liveEnabled: boolean | null = accountScene === "unknown" || liveSetup !== "ready" ? null : true;
@@ -378,7 +405,7 @@ export function createSampleSource(
       },
     } : {}),
     async loadDashboard(account?: TradingAccount): Promise<DashboardResult> {
-      const data = sampleDashboard(account === "live" ? liveHalt : halt);
+      const data = sampleDashboard(account === "live" ? liveHalt : halt, mixedHoldings);
       if (account === "live") {
         data.account.mode = "live";
         if (accountScene === "unknown" || liveSetup !== "ready") {

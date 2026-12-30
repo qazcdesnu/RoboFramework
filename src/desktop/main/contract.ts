@@ -30,6 +30,24 @@ export interface PositionRow {
   profit_rate: string | null;
 }
 
+// @doc: knowledge/semantic/design/Desktop.md#91-국내미국-보유와-잔고-예시
+export type AccountCurrency = "KRW" | "USD";
+
+// @doc: knowledge/semantic/design/Desktop.md#91-국내미국-보유와-잔고-예시
+export interface MarketSnapshot {
+  usd_krw_rate: string | null;
+  balances: Array<{ currency: AccountCurrency; cash: string | null; holdings_value: string | null }>;
+  positions: Array<{
+    market: "KR" | "US";
+    name: string | null;
+    symbol: string;
+    exchange: string | null;
+    quantity: string;
+    currency: AccountCurrency;
+    value: string | null;
+  }>;
+}
+
 // @doc: knowledge/semantic/design/Desktop.md#42-자료의-모양
 export interface AccountResponse extends DataResponse {
   mode: "paper" | "live" | null;
@@ -39,6 +57,7 @@ export interface AccountResponse extends DataResponse {
   holdings_value: string | null;
   prices_as_of: string | null;
   positions: PositionRow[];
+  market_snapshot?: MarketSnapshot;
 }
 
 // @doc: knowledge/semantic/design/Desktop.md#42-자료의-모양

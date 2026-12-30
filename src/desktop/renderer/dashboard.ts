@@ -3,6 +3,7 @@
 // @doc: knowledge/semantic/design/Desktop.md#52-표시-규칙
 
 import type {
+  AccountCurrency,
   AccountResponse,
   DashboardData,
   DashboardResult,
@@ -15,6 +16,7 @@ import type {
 } from "../main/contract";
 
 const UNKNOWN = "—";
+const UNAVAILABLE = "조회 불가";
 const DECIMAL = /^([+-]?)(\d+)(?:\.(\d+))?$/;
 
 function toNumber(value: string | number | null | undefined): number | null {
@@ -31,19 +33,48 @@ function groupDigits(digits: string): string {
 
 // @doc: knowledge/semantic/design/Desktop.md#52-표시-규칙
 export function formatWon(value: string | null | undefined, signed = false): string {
-  if (value === null || value === undefined) {
-    return UNKNOWN;
-  }
-  const match = DECIMAL.exec(value.trim());
+  return formatMoney(value, "원", signed, false);
+}
+
+function formatMoney(value: string | null | undefined, suffix: string, signed: boolean, fixed: boolean): string {
+  const match = typeof value === "string" ? DECIMAL.exec(value.trim()) : null;
   if (match === null) {
     return UNKNOWN;
   }
   const [, sign, whole, fraction] = match;
-  const cut = (fraction ?? "").slice(0, 2).replace(/0+$/, "");
-  const zero = /^0+$/.test(whole) && cut === "";
+  const digits = (fraction ?? "").slice(0, 2);
+  const cut = fixed ? digits.padEnd(2, "0") : digits.replace(/0+$/, "");
+  const zero = /^0+$/.test(whole) && /^0*$/.test(cut);
   const mark = sign === "-" && !zero ? "−" : signed && !zero ? "+" : "";
   const body = groupDigits(whole.replace(/^0+(?=\d)/, ""));
-  return `${mark}${body}${cut === "" ? "" : `.${cut}`}원`;
+  return `${mark}${body}${cut === "" ? "" : `.${cut}`}${suffix}`;
+}
+
+// @doc: knowledge/semantic/design/Desktop.md#91-국내미국-보유와-잔고-예시
+export function formatAccountMoney(value: string | null, currency: AccountCurrency): string {
+  const text = currency === "USD" ? formatMoney(value, " USD", false, true) : formatWon(value);
+  return text === UNKNOWN ? UNAVAILABLE : text;
+}
+
+function decimalParts(value: string | null): { units: bigint; scale: number } | null {
+  const match = typeof value === "string" ? DECIMAL.exec(value.trim()) : null;
+  if (match === null) return null;
+  const [, sign, whole, fraction = ""] = match;
+  return { units: BigInt(`${sign}${whole}${fraction}`), scale: fraction.length };
+}
+
+// @doc: knowledge/semantic/design/Desktop.md#91-국내미국-보유와-잔고-예시
+export function formatKrwEquivalent(usd: string | null, rate: string | null): string {
+  const amount = decimalParts(usd);
+  const fx = decimalParts(rate);
+  if (amount === null || fx === null || fx.units <= 0n) return UNAVAILABLE;
+
+  const units = amount.units * fx.units;
+  const negative = units < 0n;
+  const scale = amount.scale + fx.scale;
+  const digits = String(negative ? -units : units).padStart(scale + 1, "0");
+  const decimal = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+  return formatWon(negative ? `-${decimal}` : decimal);
 }
 
 // @doc: knowledge/semantic/design/Desktop.md#52-표시-규칙
