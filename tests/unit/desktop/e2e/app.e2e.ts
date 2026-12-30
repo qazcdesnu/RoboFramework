@@ -548,6 +548,8 @@ describe("진짜 Electron", () => {
       throw new Error("페이지가 없다");
     }
     expect(await page.eval<string>("document.title")).toBe("RoboFramework");
+    await until(() => page.eval<boolean>("document.querySelector('[data-test=positions]')?.textContent.includes('삼성전자 005930')"), 5000, "국내 보유 예시");
+    expect(await page.eval<string>("document.querySelector('[data-test=holdings-as-of]').textContent")).toBe("조회 시각 12월 28일 09:05");
     const keys = await page.eval<string[]>("Object.keys(window.roboframework).sort()");
     expect(keys).toEqual([...BRIDGE].sort());
     expect(await page.eval<boolean>("Object.values(window.roboframework).every((value) => typeof value === 'function')")).toBe(true);
@@ -606,12 +608,38 @@ describe("진짜 Electron", () => {
     expect(table).toContain("AAPL");
     expect(table).toContain("1,234.75 USD");
     expect(table).toContain("1,667,221.18원");
+    const balances = await page.eval<string>("document.querySelector('[data-test=market-balances]').textContent");
+    expect(balances).toContain("6,998,950원");
+    expect(balances).toContain("1,500.25 USD");
+    expect(await page.eval<string>("document.querySelector('[data-test=holdings-as-of]').textContent")).toBe("조회 시각 12월 28일 09:05");
     expect(await page.eval<boolean>("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
     expect(await page.eval<boolean>(`(() => {
       const region = document.querySelector('[data-test=market-holdings]').parentElement;
       region.focus();
       return document.activeElement === region && region.scrollWidth > region.clientWidth;
     })()`)).toBe(true);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("보유 0건 예시에 확인된 USD 예수금 0과 빈 보유 목록을 표시한다", async () => {
+    const dir = tempDir();
+    const env = { ...baseEnv(dir), ROBOFRAMEWORK_DESKTOP_SAMPLE_ACCOUNTS: "empty-holdings" };
+    const { page } = await launchApp(dir, env, ["--sample"], null);
+    if (page === null) throw new Error("페이지가 없다");
+    await until(() => page.eval<boolean>("document.querySelector('[data-test=holdings-empty]')?.textContent === '보유 종목 없음'"), 5000, "보유 0건 예시");
+    const usd = await page.eval<string[]>("[...document.querySelectorAll('[data-test=market-balances] tbody tr:nth-child(2) :is(th, td)')].map((cell) => cell.textContent)");
+    expect(usd).toEqual(["USD", "0.00 USD", "0.00 USD", "0원"]);
+    expect(await page.eval<boolean>("!!document.querySelector('[data-test=market-holdings]')")).toBe(false);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("조회 실패 예시에서 잔고와 보유 종목이 조회 불가로 표시된다", async () => {
+    const dir = tempDir();
+    const env = { ...baseEnv(dir), ROBOFRAMEWORK_DESKTOP_SAMPLE_ACCOUNTS: "failed-holdings" };
+    const { page } = await launchApp(dir, env, ["--sample"], null);
+    if (page === null) throw new Error("페이지가 없다");
+    await until(() => page.eval<boolean>("document.querySelector('[data-test=holdings-unavailable]')?.textContent === '잔고와 보유 종목 조회 불가'"), 5000, "조회 실패 예시");
+    expect(await page.eval<boolean>("!!document.querySelector('[data-test=holdings-empty], [data-test=positions] table')")).toBe(false);
     expect(page.errors).toEqual([]);
   });
 

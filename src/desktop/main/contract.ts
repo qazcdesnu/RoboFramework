@@ -39,7 +39,7 @@ export interface MarketSnapshot {
   balances: Array<{ currency: AccountCurrency; cash: string | null; holdings_value: string | null }>;
   positions: Array<{
     market: "KR" | "US";
-    name: string | null;
+    name?: string | null;
     symbol: string;
     exchange: string | null;
     quantity: string;

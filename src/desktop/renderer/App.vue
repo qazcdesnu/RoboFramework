@@ -826,7 +826,8 @@ onUnmounted(() => {
         <article class="card" data-test="cash">
           <h2>{{ marketSnapshot ? "국내 현금 비중" : "현금 비중" }}</h2>
           <p class="big">{{ scoped === 'live' && cash === null ? "모름" : formatPercent(cash, 1) }}</p>
-          <p class="small">현금 {{ scoped === 'live' && account?.cash == null ? "모름" : formatWon(account?.cash ?? null) }}</p>
+          <p v-if="account?.status === 'broken'" class="small">현금 조회 불가</p>
+          <p v-else class="small">현금 {{ scoped === 'live' && account?.cash == null ? "모름" : formatWon(account?.cash ?? null) }}</p>
         </article>
         <article
           class="card"
@@ -905,8 +906,8 @@ onUnmounted(() => {
       <div class="columns" :class="{ 'columns--single': marketSnapshot !== null }">
         <MarketHoldingsPanel v-if="marketSnapshot" :snapshot="marketSnapshot" :as-of="account?.as_of ?? null" />
         <section v-else class="panel" data-test="positions">
-          <h2>보유 종목 <span class="small">{{ formatKst(account?.as_of ?? null) }}</span></h2>
-          <table v-if="positions.length">
+          <h2>보유 종목 <span class="small" data-test="holdings-as-of">조회 시각 {{ formatKst(account?.as_of) }}</span></h2>
+          <table v-if="account?.status === 'ok' && positions.length">
             <thead>
               <tr><th>종목</th><th class="num">수량</th><th class="num">평균가</th><th class="num">현재가</th><th class="num">평가 금액</th><th class="num">손익</th><th class="num">비중</th></tr>
             </thead>
@@ -924,6 +925,7 @@ onUnmounted(() => {
               </tr>
             </tbody>
           </table>
+          <p v-else-if="account?.status === 'broken'" class="muted" data-test="holdings-unavailable">잔고와 보유 종목 조회 불가</p>
           <p v-else class="muted">{{ statusNote(account?.status, account?.problem) ?? "보유 종목 없음" }}</p>
         </section>
 

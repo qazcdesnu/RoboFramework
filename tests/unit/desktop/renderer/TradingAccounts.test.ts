@@ -73,10 +73,15 @@ describe("모의와 실전 계좌", () => {
     wrapper.unmount();
   });
 
-  it("처음에는 모의이며 전환 뒤 늦게 도착한 실전 잔고와 오늘 상태를 버린다", async () => {
+  it("처음에는 모의이며 전환 뒤 늦게 도착한 실전 보유·잔고와 오늘 상태를 버린다", async () => {
     let balance!: (result: Response) => void;
     let daily!: (result: Response) => void;
+    const paper = sampleDashboard(null, true).account;
+    const live = sampleDashboard(null, true).account;
+    live.market_snapshot!.positions.find((row) => row.symbol === "AAPL")!.symbol = "MSFT";
+    live.market_snapshot!.balances.find((row) => row.currency === "USD")!.cash = "7500";
     const { wrapper } = await mounted((path) => {
+      if (path === "/v1/accounts/paper/balance") return reply({ ...paper, account: "paper", equity: "12345678" });
       if (path === "/v1/accounts/live/balance") return new Promise((resolve) => { balance = resolve; });
       if (path === "/v1/accounts/live/today") return new Promise((resolve) => { daily = resolve; });
     });
@@ -86,12 +91,21 @@ describe("모의와 실전 계좌", () => {
     await flushPromises();
     expect(wrapper.get("[data-test=mode]").text()).toContain("실전");
     expect(wrapper.find("[data-test=equity]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=market-holdings]").exists()).toBe(false);
+    expect(wrapper.find("[data-test=market-balances]").exists()).toBe(false);
     await wrapper.get("[data-test=account-paper]").trigger("click");
     await flushPromises();
-    balance(reply({ ...sampleDashboard().account, account: "live", mode: "live", equity: "98765432" }));
+    balance(reply({ ...live, account: "live", mode: "live", equity: "98765432", as_of: now }));
     daily(reply(today("locked")));
     await flushPromises();
     expect(wrapper.get("[data-test=equity]").text()).toContain("12,345,678");
+    const holdings = wrapper.get("[data-test=market-holdings]").text();
+    expect(holdings).toContain("AAPL");
+    expect(holdings).not.toContain("MSFT");
+    const balances = wrapper.get("[data-test=market-balances]").text();
+    expect(balances).toContain("1,500.25 USD");
+    expect(balances).not.toContain("7,500.00 USD");
+    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("조회 시각 12월 28일 09:05");
     expect(wrapper.find("[data-test=live-today]").exists()).toBe(false);
     expect(wrapper.text()).not.toContain("98,765,432");
     wrapper.unmount();

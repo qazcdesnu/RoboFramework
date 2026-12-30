@@ -492,6 +492,7 @@ describe("App", () => {
     expect(wrapper.get("[data-test=orders]").text()).toContain("주문 한 번의 한도를 넘음");
     expect(wrapper.get("[data-test=usage]").text()).toBe("오늘 주문 2,181,000원 / 하루 한도 10,000,000원 (21.8%)");
     expect(positions.text()).toContain("710,000원");
+    expect(positions.get("[data-test=holdings-as-of]").text()).toBe("조회 시각 12월 28일 09:05");
     expect(wrapper.get("[data-test=cash] h2").text()).toBe("현금 비중");
     expect(wrapper.find("[data-test=market-balances]").exists()).toBe(false);
     expect(wrapper.find("[data-test=market-holdings]").exists()).toBe(false);
@@ -510,9 +511,77 @@ describe("App", () => {
     expect(positions).toContainEqual(["미국", "애플", "AAPL", "NASDAQ", "5.5", "USD", "1,234.75 USD", "1,667,221.18원"]);
     expect(positions).toContainEqual(["미국", "코카콜라", "KO", "NYSE", "2", "USD", "128.40 USD", "173,372.1원"]);
     expect(wrapper.get("[data-test=usd-krw-rate]").text()).toBe("환율 1 USD = 1,350.25원");
+    expect(wrapper.get("[data-test=holdings-as-of]").text()).toBe("조회 시각 12월 28일 09:05");
     expect(wrapper.get("[data-test=equity] h2").text()).toBe("국내 총액");
     expect(wrapper.get("[data-test=equity]").text()).toContain("9,899,550원");
     expect(balances.find("button").exists() || holdings.find("button").exists()).toBe(false);
+  });
+
+  it("국내 전용 응답에서 빠진 USD 잔고를 조회 불가로 표시한다", async () => {
+    const data = sampleDashboard(null, true);
+    const snapshot = data.account.market_snapshot!;
+    snapshot.balances = snapshot.balances.filter((row) => row.currency === "KRW");
+    snapshot.positions = snapshot.positions.filter((row) => row.market === "KR");
+    const wrapper = await mounted(bridgeOf([result({ data })]));
+
+    expect(wrapper.get("[data-test=market-holdings]").text()).toContain("삼성전자");
+    expect(wrapper.get("[data-test=market-holdings]").text()).not.toContain("미국");
+    const usd = wrapper.get("[data-test=market-balances] tbody tr:nth-child(2)");
+    expect(usd.findAll("th, td").map((cell) => cell.text())).toEqual([
+      "USD", "조회 불가", "조회 불가", "조회 불가",
+    ]);
+  });
+
+  it("종목명이 없으면 티커를 쓰고 미확인 USD 예수금과 0을 구분한다", async () => {
+    const data = sampleDashboard(null, true);
+    const snapshot = data.account.market_snapshot!;
+    const apple = snapshot.positions.find((row) => row.symbol === "AAPL")!;
+    delete apple.name;
+    const usd = snapshot.balances.find((row) => row.currency === "USD")!;
+    usd.cash = null;
+    const zeroCash = structuredClone(data);
+    zeroCash.account.market_snapshot!.balances.find((row) => row.currency === "USD")!.cash = "0";
+    const wrapper = await mounted(bridgeOf([result({ data }), result({ data: zeroCash })]));
+    const appleRow = wrapper.findAll("[data-test=market-holdings] tbody tr").find((row) => row.get("th").text() === "AAPL")!;
+    const usdCash = () => wrapper.get("[data-test=market-balances] tbody tr:nth-child(2) td").text();
+
+    expect(appleRow.findAll("td")[1].text()).toBe("AAPL");
+    expect(usdCash()).toBe("조회 불가");
+    await wrapper.get("[data-test=refresh]").trigger("click");
+    await flushPromises();
+    expect(usdCash()).toBe("0.00 USD");
+  });
+
+  it("보유 0건을 조회 실패와 구분하고 실패 뒤에는 이전 종목과 금액을 표시하지 않는다", async () => {
+    const mixed = sampleDashboard(null, true);
+    const empty = sampleDashboard(null, true);
+    empty.account.positions = [];
+    empty.account.market_snapshot!.positions = [];
+    const broken = sampleDashboard(null, true);
+    broken.account.status = "broken";
+    broken.account.as_of = null;
+    broken.account.problem = "예시 계좌를 읽을 수 없습니다.";
+    const wrapper = await mounted(bridgeOf([
+      result({ data: empty }), result({ data: mixed }), result({ data: broken }),
+    ]));
+    const refresh = async () => {
+      await wrapper.get("[data-test=refresh]").trigger("click");
+      await flushPromises();
+    };
+
+    expect(wrapper.text()).toContain("보유 종목 없음");
+    expect(wrapper.find("[data-test=market-holdings]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=market-balances]").text()).toContain("1,500.25 USD");
+    await refresh();
+    expect(wrapper.get("[data-test=market-holdings]").text()).toContain("AAPL");
+    await refresh();
+    const holdings = wrapper.get("[data-test=positions]");
+    expect(holdings.text()).toContain("잔고와 보유 종목 조회 불가");
+    expect(holdings.text()).not.toContain("보유 종목 없음");
+    expect(holdings.find("table").exists()).toBe(false);
+    expect(wrapper.find("[data-test=market-balances]").exists()).toBe(false);
+    expect(wrapper.get("[data-test=cash]").text()).toContain("현금 조회 불가");
+    expect(wrapper.get("[data-test=cash]").text()).not.toContain("6,998,950원");
   });
 
   it("환율을 못 읽어도 달러 평가액을 보여 주고 원화 환산액만 조회 불가로 표시한다", async () => {

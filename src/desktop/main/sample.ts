@@ -344,7 +344,9 @@ export function createSampleSource(
   );
   const keys = sampleKeys(now, keyScene);
   const mixedHoldings = accountScene === "mixed-holdings";
-  const dual = accountScene !== null && !mixedHoldings;
+  const emptyHoldings = accountScene === "empty-holdings";
+  const failedHoldings = accountScene === "failed-holdings";
+  const dual = accountScene !== null && !mixedHoldings && !emptyHoldings && !failedHoldings;
   const liveSetup = accountScene === "not-given" ? "not_given" : accountScene === "partial" ? "partial" : "ready";
   let liveHalt: { halted_at: string; reason: string } | null = null;
   let liveEnabled: boolean | null = accountScene === "unknown" || liveSetup !== "ready" ? null : true;
@@ -406,6 +408,26 @@ export function createSampleSource(
     } : {}),
     async loadDashboard(account?: TradingAccount): Promise<DashboardResult> {
       const data = sampleDashboard(account === "live" ? liveHalt : halt, mixedHoldings);
+      if (emptyHoldings) {
+        const current = data.account;
+        data.account = {
+          ...current, equity: current.cash, holdings_value: "0", positions: [],
+          market_snapshot: {
+            usd_krw_rate: "1350.25",
+            positions: [],
+            balances: [
+              { currency: "KRW", cash: current.cash, holdings_value: "0" },
+              { currency: "USD", cash: "0", holdings_value: "0" },
+            ],
+          },
+        };
+        data.history = history(Number(current.cash));
+      } else if (failedHoldings) {
+        data.account = {
+          ...data.account, status: "broken", as_of: null, problem: "예시 계좌를 읽을 수 없습니다.",
+          equity: null, cash: null, available_cash: null, holdings_value: null, prices_as_of: null, positions: [],
+        };
+      }
       if (account === "live") {
         data.account.mode = "live";
         if (accountScene === "unknown" || liveSetup !== "ready") {
